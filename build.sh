@@ -28,7 +28,13 @@ validate_deployment_manifest "$mode" "$manifest"
 
 echo "[build] mode=$mode manifest=$manifest"
 if [[ "$mode" == "simulation" ]]; then
-  export RBNX_CODEGEN_PYTHON="$ROBONIX_PYTHON_ENV/bin/python"
+  # rbnx codegen uses RBNX_CODEGEN_PYTHON verbatim, so export it only when
+  # that interpreter exists; otherwise rbnx manages its own toolchain.
+  [[ ! -x "$ROBONIX_PYTHON_ENV/bin/python" ]] || export RBNX_CODEGEN_PYTHON="$ROBONIX_PYTHON_ENV/bin/python"
+  # The chassis primitive builds its host-side ROS workspace whenever colcon
+  # is on PATH; simulation never uses it, so a host with colcon but no ROS
+  # would fail the build. scripts/shim/colcon takes the package's skip path.
+  export PATH="$DEPLOY_DIR/scripts/shim:$PATH"
   # rbnx must fetch URL packages before Docker Compose evaluates the primitive
   # cache bind mount; otherwise Compose creates an empty directory first.
   rbnx build --no-update-check -f "$manifest" "${rbnx_args[@]}"
