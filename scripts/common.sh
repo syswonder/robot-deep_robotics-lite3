@@ -13,6 +13,11 @@ export UV_CACHE_DIR="${UV_CACHE_DIR:-$DEPLOY_DIR/.cache/uv}"
 export UV_DEFAULT_INDEX="${UV_DEFAULT_INDEX:-https://mirrors.pku.edu.cn/pypi/web/simple}"
 export UV_INDEX_URL="${UV_INDEX_URL:-$UV_DEFAULT_INDEX}"
 export PIP_CACHE_DIR="${PIP_CACHE_DIR:-$DEPLOY_DIR/.cache/pip}"
+# Skill and primitive venvs install with pip directly (not uv); route pip
+# through the same mirror and survive slow links instead of timing out on
+# files.pythonhosted.org.
+export PIP_INDEX_URL="${PIP_INDEX_URL:-$UV_DEFAULT_INDEX}"
+export PIP_DEFAULT_TIMEOUT="${PIP_DEFAULT_TIMEOUT:-60}"
 
 load_deployment_env() {
   if [[ -f "$DEPLOY_DIR/.env" ]]; then
