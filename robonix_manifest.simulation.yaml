@@ -109,9 +109,9 @@ service:
       # For a cold-start global-localization test, replace the next line with:
       # map_mode: localization
       # map_id: lite3_house_187
-      map_mode: localization
-      map_id: lite3_house_manual_v1
-      # map_mode: mapping
+      # map_mode: localization
+      # map_id: lite3_house_manual_v1
+      map_mode: mapping
       slam_toolbox_params:
         min_travel_m: 0.10
         min_heading_rad: 0.10
@@ -165,3 +165,4 @@ skill:
     url: https://github.com/syswonder/skill-explore-rbnx
     branch: main
     config: {}
+
