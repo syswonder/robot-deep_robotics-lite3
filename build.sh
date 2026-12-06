@@ -14,7 +14,7 @@ while (($#)); do
       mode="$2"; shift 2 ;;
     --mode=*) mode="${1#*=}"; shift ;;
     -h|--help)
-      echo "usage: $0 --mode {hardware|simulation} [rbnx build options]"
+      echo "usage: $0 --mode $(mode_choices) [rbnx build options]"
       exit 0 ;;
     *) rbnx_args+=("$1"); shift ;;
   esac
@@ -22,7 +22,7 @@ done
 
 require_mode "$mode"
 load_deployment_env
-require_rbnx
+require_rbnx "$mode"
 manifest="$(deployment_manifest "$mode")"
 validate_deployment_manifest "$mode" "$manifest"
 
