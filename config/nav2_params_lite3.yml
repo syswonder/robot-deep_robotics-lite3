@@ -31,7 +31,12 @@ planner_server:
     GridBased:
       plugin: "nav2_navfn_planner/NavfnPlanner"
       tolerance: 0.5
-      allow_unknown: false
+      # Frontier-exploration goals sit at the known/unknown boundary; with
+      # allow_unknown: false NavFn refuses every plan whose path (or goal
+      # cell) touches unknown space and exploration legs abort with
+      # "failed to create plan". NavFn only relaxes the unknown cost —
+      # lethal cells still block planning.
+      allow_unknown: true
     # MID-360 ICP odometry and projected scans are processed asynchronously and
     # currently arrive about 0.4-0.5 s behind wall time. Keep enough TF history
     # for costmap message filters to resolve the scan timestamp reliably.
