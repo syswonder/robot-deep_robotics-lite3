@@ -34,4 +34,8 @@ if [[ "$mode" == "simulation" ]]; then
   rbnx build --no-update-check -f "$manifest" "${rbnx_args[@]}"
   exec "$DEPLOY_DIR/sim/manage.sh" build
 fi
+# Primitive manifests (the chassis driver ROS workspace) run colcon against
+# the inherited environment; only the jetson-native service manifests source
+# ROS themselves. Hardware builds therefore need the host ROS 2 env exported.
+source_ros_humble
 exec rbnx build --no-update-check -f "$manifest" "${rbnx_args[@]}"
