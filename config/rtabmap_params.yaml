@@ -6,6 +6,11 @@ RGBD/CreateOccupancyGrid: true
 # Use only MID-360 to build the 2D occupancy grid. Orbbec RGB-D remains
 # available to RTAB-Map and scene perception, but does not write a second,
 # extrinsic-sensitive representation of the same walls into the Nav2 map.
+# map_always_update re-assembles the projected grid from the optimized pose
+# graph on every map update: after a loop closure or optimization the walls
+# snap back to their corrected positions instead of persisting at the
+# drifted-pose positions they were painted at.
+map_always_update: true
 Grid/Sensor: 0
 Grid/FromDepth: false
 Grid/RangeMax: 6.0
