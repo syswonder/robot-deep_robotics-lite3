@@ -56,17 +56,29 @@ require_locked_checkout() {
   }
 }
 
+# Deployment targets. A new target is added here and in deployment_manifest;
+# the usage strings in build.sh, start.sh and stop.sh come from this list.
+MODES=(hardware aibox simulation)
+
 require_mode() {
-  local mode="${1:-}"
-  if [[ "$mode" != "hardware" && "$mode" != "simulation" ]]; then
-    echo "--mode must be hardware or simulation" >&2
-    return 2
-  fi
+  local mode="${1:-}" candidate
+  for candidate in "${MODES[@]}"; do
+    [[ "$mode" == "$candidate" ]] && return 0
+  done
+  echo "--mode must be one of: ${MODES[*]}" >&2
+  return 2
+}
+
+# "{hardware|aibox|simulation}" for the usage strings.
+mode_choices() {
+  local IFS='|'
+  printf '{%s}\n' "${MODES[*]}"
 }
 
 deployment_manifest() {
   case "$1" in
     hardware) printf '%s\n' "$DEPLOY_DIR/robonix_manifest.yaml" ;;
+    aibox) printf '%s\n' "$DEPLOY_DIR/robonix_manifest.aibox.yaml" ;;
     simulation) printf '%s\n' "$DEPLOY_DIR/robonix_manifest.simulation.yaml" ;;
     *) require_mode "$1" ;;
   esac
@@ -74,11 +86,17 @@ deployment_manifest() {
 
 validate_deployment_manifest() {
   local mode="$1" manifest="$2"
+  # The validator checks invariants per manifest family, not per target:
+  # AIBOX is a hardware-family deployment.
+  [[ "$mode" == "aibox" ]] && mode="hardware"
   python3 "$DEPLOY_DIR/scripts/validate_deployment_manifest.py" \
     --mode "$mode" "$manifest"
 }
 
 require_rbnx() {
+  local mode="${1:-}" lock_key=robonix_commit
+  # AIBOX runs a board-local Robonix revision, pinned under its own key.
+  [[ "$mode" == "aibox" ]] && lock_key=aibox_robonix_commit
   command -v rbnx >/dev/null 2>&1 || {
     echo "rbnx not found; install the pinned Robonix checkout first" >&2
     return 1
@@ -87,7 +105,9 @@ require_rbnx() {
     echo "missing Robonix source: $ROBONIX_SOURCE_DIR" >&2
     return 1
   }
-  require_locked_checkout "$ROBONIX_SOURCE_DIR" robonix_commit Robonix
+  # Explicit, so a mismatch stops here even when the caller runs this
+  # function where `set -e` does not abort (an if/&&/|| context).
+  require_locked_checkout "$ROBONIX_SOURCE_DIR" "$lock_key" Robonix || return 1
   rbnx setup "$ROBONIX_SOURCE_DIR" >/dev/null
 }
 

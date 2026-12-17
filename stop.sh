@@ -13,7 +13,7 @@ while (($#)); do
       mode="$2"; shift 2 ;;
     --mode=*) mode="${1#*=}"; shift ;;
     -h|--help)
-      echo "usage: $0 --mode {hardware|simulation}"
+      echo "usage: $0 --mode $(mode_choices)"
       exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
@@ -52,7 +52,7 @@ else
   if ((${#pids[@]})); then
     kill -TERM "${pids[@]}" 2>/dev/null || true
   fi
-  router_pid_file="$RUN_DIR/rmw_zenohd.hardware.pid"
+  router_pid_file="$RUN_DIR/rmw_zenohd.$mode.pid"
   if [[ -f "$router_pid_file" ]]; then
     router_pid="$(cat "$router_pid_file")"
     if [[ "$router_pid" =~ ^[0-9]+$ ]]; then

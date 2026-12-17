@@ -9,8 +9,12 @@ This repository supports the same Robonix deployment in two explicit modes:
   Three.js/WebGL 3D viewer.
 
 The mode is mandatory so simulation can never inherit the physical robot's
-network endpoints. Hardware uses `robonix_manifest.yaml`; simulation uses the
-independent, checked-in `robonix_manifest.simulation.yaml`.
+network endpoints. Deployment targets are selected by mode: `--mode hardware`
+uses the upstream `robonix_manifest.yaml` (Orin NX), `--mode aibox` uses
+`robonix_manifest.aibox.yaml` for the webots-aibox (RK1828) board, and
+simulation uses the independent, checked-in `robonix_manifest.simulation.yaml`
+(the single-host MuJoCo target). A new target adds its own manifest and a
+`deployment_manifest` entry.
 
 ## Local environment
 
