@@ -5,7 +5,7 @@ robonix_repository=https://github.com/syswonder/robonix.git
 robonix_commit=223675d9a5000e70debae4f2512404cec5c9c442
 
 # --mode aibox only: the board's Robonix revision lives on its aibox/dev branch.
-aibox_robonix_commit=fc9c852efe4f96b179590f14c80ca6b83880d483
+aibox_robonix_commit=9796350b65d4539378bdd0f4480f32096d335c36
 
 simulation_repository=https://github.com/DeepRoboticsLab/Lite3_rl_deploy.git
 simulation_commit=1c4a8f14c9c531903fa5a26783e3f9b99d1039d9
