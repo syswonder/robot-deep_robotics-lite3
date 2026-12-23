@@ -34,6 +34,10 @@ if [[ "$mode" == "simulation" ]]; then
   # The chassis primitive builds its host-side ROS workspace whenever colcon
   # is on PATH; simulation never uses it, so a host with colcon but no ROS
   # would fail the build. scripts/shim/colcon takes the package's skip path.
+  # Resolve the real colcon before the shim shadows it on PATH, and hand it
+  # to the shim so its passthrough works wherever colcon is installed.
+  REAL_COLCON="$(command -v colcon 2>/dev/null || true)"
+  export REAL_COLCON
   export PATH="$DEPLOY_DIR/scripts/shim:$PATH"
   # rbnx must fetch URL packages before Docker Compose evaluates the primitive
   # cache bind mount; otherwise Compose creates an empty directory first.

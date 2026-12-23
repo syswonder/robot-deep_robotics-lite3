@@ -35,10 +35,13 @@ env:
   # Setting SCENE_DUALMAP_NPU_DIR switches perception to the RKNPU3 graph
   # bundle (YOLO-World, MobileSAM encoder/decoder, CLIP image). Paths follow
   # the webots-aibox board layout.
-  SCENE_DUALMAP_NPU_DIR: /root/robonix/dualmap/model/npu
-  SCENE_DUALMAP_CLIP_WEIGHTS: /root/weights/clip/ViT-B-32.pt
+  # In-checkout DualMap assets resolve against the robonix checkout; the CLIP
+  # weights are external and hang off the caller's home. /opt/dualmap stays a
+  # system-level install (the RKNPU3 graph bundle root, overridable below).
+  SCENE_DUALMAP_NPU_DIR: ${ROBONIX_SOURCE_DIR}/dualmap/model/npu
+  SCENE_DUALMAP_CLIP_WEIGHTS: ${HOME}/weights/clip/ViT-B-32.pt
   SCENE_DUALMAP_ROOT: /opt/dualmap
-  SCENE_DUALMAP_CLASSES: /root/robonix/dualmap/config/class_list/scene_eval_classes.txt
+  SCENE_DUALMAP_CLASSES: ${ROBONIX_SOURCE_DIR}/dualmap/config/class_list/scene_eval_classes.txt
   ROBONIX_MAPPING_FORCE: native
   MAPPING_WEBUI_PORT: "8091"
   ROBONIX_NAV2_FORCE: native

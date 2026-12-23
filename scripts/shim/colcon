@@ -8,4 +8,4 @@ if [[ "${1:-}" == "build" ]]; then
   echo "[shim/colcon] host ROS absent; skipping ROS2 workspace build (simulation builds/runs it in the sim container)"
   exit 0
 fi
-exec /usr/bin/colcon "$@"
+exec "${REAL_COLCON:-/usr/bin/colcon}" "$@"
