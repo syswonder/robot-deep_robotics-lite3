@@ -20,7 +20,7 @@ while (($#)); do
     --viewer=*) viewer="${1#*=}"; shift ;;
     --headless) viewer="headless"; shift ;;
     -h|--help)
-      echo "usage: $0 --mode {hardware|simulation} [--headless|--viewer web] [rbnx boot options]"
+      echo "usage: $0 --mode $(mode_choices) [--headless|--viewer web] [rbnx boot options]"
       exit 0 ;;
     *) rbnx_args+=("$1"); shift ;;
   esac
@@ -36,7 +36,7 @@ require_mode "$mode"
 
 load_deployment_env
 require_vlm_config
-require_rbnx
+require_rbnx "$mode"
 mkdir -p "$RUN_DIR" "$DEPLOY_DIR/logs/$mode"
 manifest="$(deployment_manifest "$mode")"
 validate_deployment_manifest "$mode" "$manifest"
@@ -97,9 +97,10 @@ except OSError:
     raise SystemExit(1)
 PY
     then
-      "$router_bin" >"$DEPLOY_DIR/logs/hardware/rmw_zenohd.log" 2>&1 &
+      router_log="$DEPLOY_DIR/logs/$mode/rmw_zenohd.log"
+      "$router_bin" >"$router_log" 2>&1 &
       router_pid=$!
-      echo "$router_pid" >"$RUN_DIR/rmw_zenohd.hardware.pid"
+      echo "$router_pid" >"$RUN_DIR/rmw_zenohd.$mode.pid"
       for _ in $(seq 1 40); do
         if python3 - <<'PY'
 import socket
@@ -113,7 +114,7 @@ PY
           break
         fi
         kill -0 "$router_pid" 2>/dev/null || {
-          tail -80 "$DEPLOY_DIR/logs/hardware/rmw_zenohd.log" >&2 || true
+          tail -80 "$router_log" >&2 || true
           exit 1
         }
         sleep 0.25

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# The host has colcon but no ROS installation. The chassis primitive builds
+# its host-side ROS workspace whenever colcon is on PATH, but only its
+# hardware backend uses that workspace; simulation runs the provider inside
+# the lite3-sim container. Emulate the package's "colcon not found" skip path
+# for `colcon build` so such a host can build the simulation deployment.
+if [[ "${1:-}" == "build" ]]; then
+  echo "[shim/colcon] host ROS absent; skipping ROS2 workspace build (simulation builds/runs it in the sim container)"
+  exit 0
+fi
+exec "${REAL_COLCON:-/usr/bin/colcon}" "$@"

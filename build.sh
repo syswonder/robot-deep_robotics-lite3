@@ -14,7 +14,7 @@ while (($#)); do
       mode="$2"; shift 2 ;;
     --mode=*) mode="${1#*=}"; shift ;;
     -h|--help)
-      echo "usage: $0 --mode {hardware|simulation} [rbnx build options]"
+      echo "usage: $0 --mode $(mode_choices) [rbnx build options]"
       exit 0 ;;
     *) rbnx_args+=("$1"); shift ;;
   esac
@@ -22,13 +22,23 @@ done
 
 require_mode "$mode"
 load_deployment_env
-require_rbnx
+require_rbnx "$mode"
 manifest="$(deployment_manifest "$mode")"
 validate_deployment_manifest "$mode" "$manifest"
 
 echo "[build] mode=$mode manifest=$manifest"
 if [[ "$mode" == "simulation" ]]; then
-  export RBNX_CODEGEN_PYTHON="$ROBONIX_PYTHON_ENV/bin/python"
+  # rbnx codegen uses RBNX_CODEGEN_PYTHON verbatim, so export it only when
+  # that interpreter exists; otherwise rbnx manages its own toolchain.
+  [[ ! -x "$ROBONIX_PYTHON_ENV/bin/python" ]] || export RBNX_CODEGEN_PYTHON="$ROBONIX_PYTHON_ENV/bin/python"
+  # The chassis primitive builds its host-side ROS workspace whenever colcon
+  # is on PATH; simulation never uses it, so a host with colcon but no ROS
+  # would fail the build. scripts/shim/colcon takes the package's skip path.
+  # Resolve the real colcon before the shim shadows it on PATH, and hand it
+  # to the shim so its passthrough works wherever colcon is installed.
+  REAL_COLCON="$(command -v colcon 2>/dev/null || true)"
+  export REAL_COLCON
+  export PATH="$DEPLOY_DIR/scripts/shim:$PATH"
   # rbnx must fetch URL packages before Docker Compose evaluates the primitive
   # cache bind mount; otherwise Compose creates an empty directory first.
   rbnx build --no-update-check -f "$manifest" "${rbnx_args[@]}"

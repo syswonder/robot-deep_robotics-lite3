@@ -10,3 +10,5 @@ maps/
 __pycache__/
 .pytest_cache/
 sim/web3d/node_modules/
+data/
+.claude/

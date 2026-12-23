@@ -1,0 +1,365 @@
+# webots-aibox (RK1828) target, selected by `--mode aibox`. The primitive
+# blocks, nav2 and find_object are copied from robonix_manifest.yaml (the
+# upstream Orin NX target): re-sync them from there when upstream changes
+# them. AIBOX-specific: the env block below, the scene service, the explore
+# mrtsp limits, and mapping without a saved map.
+manifestVersion: 1
+name: robonix-lite3-deploy-aibox
+
+catalog:
+  name: robonix.robot.deep_robotics.lite3
+  version: 0.2.0
+  description: Minimal Robonix deployment for the Deep Robotics Lite3 on the
+    webots-aibox (RK1828) board.
+  license: Apache-2.0
+  tags: [robot, deploy, deep_robotics, lite3, quadruped, lidar, rgbd, mapping, navigation]
+  maintainers:
+    - Bunnycxk <2501213313@stu.pku.edu.cn>
+
+env:
+  # Single-host ROS 2 transport. start.sh owns the local rmw_zenohd;
+  # Mixing RMW implementations makes topics and TF invisible across packages.
+  ROS_DOMAIN_ID: "0"
+  RMW_IMPLEMENTATION: rmw_zenoh_cpp
+  RBNX_BUILD_TARGET: jetson-native
+  # The *_PLATFORM hints are dropped: every service pins ROBONIX_*_FORCE,
+  # and "jetson_orin" would only mislead platform probes on the AIBOX.
+  ROBONIX_SCENE_FORCE: native
+  ROBONIX_SCENE_ROS_DISTRO: humble
+  SCENE_NATIVE_PYTHON: python3
+  SCENE_WEB_PORT: "50107"
+  # AIBOX (RK1828) has no CUDA: pin the torch-side concept-graph device to
+  # CPU. The RKNPU3 DualMap graphs below are unaffected. Do not copy this
+  # onto a CUDA machine — it would force CPU inference there.
+  SCENE_CG_FORCE_CPU: "1"
+  # Setting SCENE_DUALMAP_NPU_DIR switches perception to the RKNPU3 graph
+  # bundle (YOLO-World, MobileSAM encoder/decoder, CLIP image). Paths follow
+  # the webots-aibox board layout.
+  # In-checkout DualMap assets resolve against the robonix checkout; the CLIP
+  # weights are external and hang off the caller's home. /opt/dualmap stays a
+  # system-level install (the RKNPU3 graph bundle root, overridable below).
+  SCENE_DUALMAP_NPU_DIR: ${ROBONIX_SOURCE_DIR}/dualmap/model/npu
+  SCENE_DUALMAP_CLIP_WEIGHTS: ${HOME}/weights/clip/ViT-B-32.pt
+  SCENE_DUALMAP_ROOT: /opt/dualmap
+  SCENE_DUALMAP_CLASSES: ${ROBONIX_SOURCE_DIR}/dualmap/config/class_list/scene_eval_classes.txt
+  ROBONIX_MAPPING_FORCE: native
+  MAPPING_WEBUI_PORT: "8091"
+  ROBONIX_NAV2_FORCE: native
+  # Scene's map partition. Unset while mapping boots a fresh session, so Scene
+  # keeps objects in a live partition and restores nothing. Localization mode
+  # needs all four of these set to one id: SCENE_MAP_ID and
+  # SCENE_RESTORE_ON_START here, map_id and map_mode in the mapping block.
+  # SCENE_MAP_ID: 3f_full_lite3_2026_12_06
+  # SCENE_RESTORE_ON_START: "true"
+  # Scene's DualMap init (faiss + torch + NPU graph wiring) exceeds the 90s
+  # default Driver(CMD_*) deadline on the RK1828; give it 4 minutes.
+  ROBONIX_DRIVER_INIT_TIMEOUT_S: "240"
+  MAPPING_MAPS_DIR: ${HOME}/.robonix/maps
+  SCENE_OBJECT_MEMORY_DB: ${HOME}/.robonix/scene/objects.db
+  SCENE_GRAPH_CACHE_DIR: ${HOME}/.robonix/scene/graph
+  SCENE_ANNOTATIONS_DIR: ${HOME}/.robonix/scene/annotations
+  SCENE_GRAPH_ENABLED: "false"
+  # SPEECH_BACKEND: tencent  # read only by the speech service; uncomment with its block below
+
+system:
+  # Atlas, Executor, and Liaison must be reachable by robonix-client. Keep
+  # Pilot and Soma private to the robot host.
+  atlas: {listen: 0.0.0.0:50051, log: info}
+  executor: {listen: 0.0.0.0:50061, log: info}
+  pilot:
+    listen: 127.0.0.1:50071
+    log: info
+    vlm:
+      upstream: ${VLM_BASE_URL}
+      api_key: ${VLM_API_KEY}
+      model: ${VLM_MODEL}
+      api_format: openai
+  liaison: {listen: 0.0.0.0:50081, log: info}
+  soma:
+    listen: 127.0.0.1:50091
+    provider_id: soma
+    robot_yaml: ${ROBONIX_DEPLOY_DIR}/soma.yaml
+    log: info
+  # Aggregates Soma health snapshots (chassis telemetry from lite3_quadruped)
+  # into robonix/system/vitals/*: per-module health for robonix-client.
+  vitals:
+    listen: 127.0.0.1:50092
+    log: info
+  # Scene moved to the service layer below: the AIBOX NPU deployment carries
+  # its DualMap perception config through Driver(CMD_INIT), and the camera
+  # provider is wired in the service block.
+
+primitive:
+  - name: lite3_quadruped
+    # Chassis owns Nav2's low-latency odom -> base_link chain and publishes
+    # the upstream-standard /odom topic. Mapping keeps its ICP trajectory in the private odom_icp
+    # frame, so enabling this TF does not create a competing publisher.
+    url: https://github.com/syswonder/primitive-deep_robotics-lite3_quadruped.git
+    branch: main
+    config:
+      backend: hardware
+      odom_frame: odom
+      base_frame: base_link
+      odom_topic: /odom
+      odom_rate_hz: 20.0
+      publish_odom_tf: true
+      target_ip: 192.168.1.120
+      target_port: 43893
+      local_port: 43897
+      app_port: 43899
+      sentinel_timeout_s: 30.0
+
+  - name: mid360_lidar
+    url: https://github.com/syswonder/primitive-livox-mid360-lidar-rbnx
+    branch: main
+    config:
+      lidar_topic: /scanner/cloud
+      imu_topic: /livox/imu
+      lidar_ip: 192.168.1.3
+      host_ip: 192.168.1.102
+      xfer_format: 0
+      sentinel_timeout_s: 45.0
+
+  # Registers the IMU stream published by mid360_lidar as the standard
+  # Robonix IMU capability; it does not start a second Livox driver.
+  - name: mid360_imu
+    url: https://github.com/syswonder/primitive-livox-mid360-imu-rbnx
+    branch: main
+    config:
+      imu_topic: /livox/imu 
+      sentinel_timeout_s: 45.0
+
+  # Publishes the Soma-owned Lite3 URDF as /robot_description and the standard
+  # TF tree. Soma remains the single authoritative source for the robot model.
+  - name: robot_description
+    url: https://github.com/syswonder/primitive-robot-description-rbnx
+    branch: main
+    manifest: package_manifest.native.yaml
+
+  - name: orbbec_camera
+    url: https://github.com/syswonder/primitive-orbbec-camera.git
+    branch: main
+    config:
+      camera_name: camera
+      camera_model: gemini330_series
+      color_profile: 640x480x15
+      depth_profile: 640x480x15
+      depth_registration: true
+      enable_color: true
+      enable_depth: true
+      # Keep the registered depth cloud available for optional near-field Nav2
+      # obstacle observations. The current local costmap temporarily uses scan
+      # only; RTAB-Map's occupancy grid also excludes depth (Grid/FromDepth).
+      enable_point_cloud: true
+      enable_imu: false
+      sentinel_timeout_s: 45.0
+
+  # robonix-client discovers this provider through Atlas and connects from
+  # the client to the robot. No client IP is stored in this deployment.
+  - name: audio_client_bridge
+    url: https://github.com/syswonder/primitive-audio-client-bridge-rbnx
+    branch: main
+    config:
+      transport: reverse
+      listen_port: 60002
+
+service:
+  # Only for the optional slam_toolbox profile below: it needs a scan before
+  # Nav2 starts. When enabling this service, also disable Nav2 scan_projection
+  # and use topic_remap.scan: /scanner/scan to avoid two scan publishers.
+  # - name: pcld2lscan
+  #   url: https://github.com/syswonder/service-pcld2lscan-rbnx
+  #   branch: main
+  #   config:
+  #     scan_frame: base_link
+  #     scan_rate_hz: 6.0
+  #     queue_size: 1
+  #     max_scan_age_s: 0.5
+  #     transform_tolerance_s: 0.05
+  #     min_height_m: 0.05
+  #     max_height_m: 1.0
+  #     range_min_m: 0.03
+  #     range_max_m: 20.0
+  #     angle_increment_rad: 0.0087
+  #     self_filter_mode: circle
+  #     self_filter_footprint:
+  #       - [0.305, 0.185]
+  #       - [0.305, -0.185]
+  #       - [-0.305, -0.185]
+  #       - [-0.305, 0.185]
+  #     self_filter_margin_m: 0.0
+  #     speckle_filter_enabled: true
+  #     speckle_window_bins: 2
+  #     speckle_max_range_delta_m: 0.20
+  #     speckle_min_neighbors: 2
+  #     deskewing: false
+  #     scan_timeout_s: 45.0
+
+  - name: mapping
+    # Use the upstream mapping service. MID-360 ICP owns the mapping trajectory;
+    # the chassis odometry remains dedicated to Nav2.
+    url: https://github.com/syswonder/service-map-rbnx
+    branch: main
+    manifest: package_manifest.jetson-native.yaml
+    config:
+      algo: rtabmap
+      base_frame: base_link
+      odom_frame: odom_icp
+      use_sim_time: false
+      # Start a new mapping session. Save its finished map under the id you
+      # then set here and in SCENE_MAP_ID (see the env block for the four keys
+      # localization mode needs).
+      # map_id: 3f_full_lite3_2026_12_06
+      # map_mode: localization
+      # The bridge composes RTAB-Map's map -> odom_icp localization with the
+      # time-aligned ICP and chassis poses, then publishes the sole map -> odom
+      # correction consumed by Nav2.
+      navigation_odom_bridge: true
+      navigation_odom_topic: /odom
+      navigation_odom_frame: odom
+      deskew_lidar: true
+      params_file: config/rtabmap_params.yaml
+      sensor_providers:
+        lidar3d: mid360_lidar
+        imu: mid360_imu
+        rgb: orbbec_camera
+        depth: orbbec_camera
+
+  # Optional slam_toolbox + Beluga profile. To activate, disable the RTAB-Map
+  # mapping block, enable this block and pcld2lscan above, and match SCENE_MAP_ID
+  # to map_id. Disable Nav2 scan_projection, remove provider_ids.scan_cloud,
+  # and remap scan to /scanner/scan.
+  # Never enable both mapping services or both scan publishers.
+  # - name: mapping
+  #   url: https://github.com/syswonder/service-map-rbnx
+  #   branch: main
+  #   manifest: package_manifest.jetson-native.yaml
+  #   config:
+  #     algo: slam_toolbox
+  #     localizer: beluga
+  #     localizer_particles: {min: 500, max: 2000}
+  #     base_frame: base_link
+  #     odom_frame: odom
+  #     use_sim_time: false
+  #     map_mode: localization
+  #     map_id: lab_slam_3f
+  #     slam_toolbox_params:
+  #       min_travel_m: 0.10
+  #       min_heading_rad: 0.10
+  #       scan_buffer: 30
+  #       loop_search_m: 2.5
+  #     sensor_providers:
+  #       scan_converter: pcld2lscan
+  #       lidar3d: mid360_lidar
+
+  # Speech is disabled on the AIBOX: its build downloads the sherpa kws model
+  # from GitHub-release hosts this board cannot reach reliably. Re-enable by
+  # exporting ROBONIX_MODEL_CACHE_DIR=/root/.robonix/model-cache in .env and
+  # copying the speech block from the upstream Orin NX manifest:
+  #   git show HEAD:robonix_manifest.yaml | sed -n '/^  - name: speech/,/^  - name: nav2/p'
+
+  - name: nav2
+    url: https://github.com/syswonder/service-navigation-rbnx
+    branch: main
+    manifest: package_manifest.jetson-native.yaml
+    config:
+      # RTAB-Map publishes the saved /map and map -> odom localization TF; do
+      # not start a second AMCL/map_server localization stack on top of it.
+      # Deployment-owned Lite3 tuning: external localization plus a gait-aware,
+      # replan-persistent terminal pose controller.
+      params_file: config/nav2_params_lite3.yml
+      # Conservative recovery flow: replan, clear costmaps, and wait. It never
+      # commands Nav2's generic Spin or BackUp recoveries on the quadruped.
+      bt_xml_file: config/navigate.xml
+      use_sim_time: false
+      action_wait_s: 90.0
+      dynamic_speed:
+        # Match the effective DWB and velocity-smoother planar ceiling.
+        # The 75% startup limit is 0.2625 m/s.
+        max_linear_speed_mps: 0.35
+        default_percentage: 75
+        step_percentage: 20
+        min_percentage: 20
+      # Project the MID-360 cloud in base_link, remove returns inside the Soma
+      # footprint, reject isolated scan speckles, and publish the canonical
+      # /scanner/scan consumed by both Nav2 costmaps and the velocity guard.
+      # Keeping this conversion inside navigation avoids the incompatible QoS
+      # and duplicate scan publishers seen with the legacy pcld2lscan service.
+      scan_projection:
+        enabled: true
+        target_frame: base_link
+        # base_link is at the torso centre; URDF places the lidar 4.5 cm
+        # forward and 0.10 m above it.
+        # This band excludes the floor while retaining human legs and torso.
+        min_height_m: 0.10
+        max_height_m: 1.50
+        range_max_m: 12.0
+        # Upstream navigation uses Soma's physical footprint to derive its
+        # circular projection self-filter (about 0.36 m for Lite3). Kept at 0
+        # so the scan filter matches Soma's declared footprint; a larger
+        # margin would also clip real obstacle points near the chassis.
+        self_filter_margin_m: 0.0
+      provider_ids:
+        map: mapping
+        # Nav2 consumes chassis velocities directly; Mapping's bridge uses the
+        # same stream only to express ICP localization as map -> odom.
+        odom: lite3_quadruped
+        scan_cloud: mid360_lidar
+
+  # Scene semantic mapping on the AIBOX NPU (RKNPU3 DualMap graphs; the
+  # SCENE_DUALMAP_* env above points at the board bundle). Runs native on the
+  # board — the jetson-native manifest name only means "arm64 host, no
+  # container". Listed after mapping so the camera->map transform exists by
+  # the time Scene wires its ingest.
+  - name: scene
+    path: ${ROBONIX_SOURCE_PATH}/system/scene
+    manifest: package_manifest.jetson-native.yaml
+    config:
+      # RGB + depth come from the Orbbec provider; this replaces the former
+      # system.scene camera wiring.
+      camera_provider_id: orbbec_camera
+      perception:
+        backend: dualmap
+        dualmap:
+          keyframe_translation_m: 0.5
+          keyframe_rotation_deg: 8.0
+          keyframe_time_s: 5.0
+          stable_num: 2
+          # The NPU path takes its vocabulary from the SCENE_DUALMAP_CLASSES
+          # file; keep this list empty so it is not treated as the source of
+          # truth.
+          classes: []
+          floor_gate: false
+          global_map: false
+      confidence_threshold: 0.20
+      max_detections: 30
+
+skill:
+  - name: explore
+    url: https://github.com/syswonder/skill-explore-rbnx
+    branch: main
+    config:
+      # Frontier exploration limits tuned for the Lite3. vmax is capped at the
+      # RTAB-Map mapping-recommended 0.10-0.15 m/s: pipeline lag (~2 s on the
+      # RK1828) times walking speed IS the wall-displacement error, so fast
+      # legs directly degrade map quality (the first mapping run at 0.26 m/s
+      # displaced corridor walls by ~0.3-0.5 m).
+      strategy: mrtsp
+      mrtsp:
+        wd: 1.0
+        ws: 1.0
+        sensor_range_m: 3.0
+        min_frontier_m: 0.5
+        vmax_m_s: 0.15
+        wmax_rad_s: 0.6
+
+  - name: find_object
+    url: https://github.com/syswonder/skill-find-object-rbnx
+    branch: main
+    config:
+      step_deg: 45.0
+      settle_s: 0.6
+      # Image saving is off by default. To enable it, uncomment both settings
+      # and choose a writable output directory on the robot host.
+      # save_images: true
+      # image_output_dir: /data/robonix/find-object/scans
